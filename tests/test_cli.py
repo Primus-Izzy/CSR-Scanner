@@ -16,6 +16,8 @@ from csr_scanner import __version__
 from csr_scanner.cli import build_parser, config_from_args, main
 
 FAST = ["--delay", "0", "--retries", "0", "--http-timeout", "3", "--js-wait", "3"]
+if os.environ.get("CSR_SCANNER_BROWSER_PATH"):  # a browser Playwright did not install
+    FAST += ["--browser-path", os.environ["CSR_SCANNER_BROWSER_PATH"]]
 
 
 def read_rows(path):
@@ -132,7 +134,7 @@ class TestWithBrowser:
         assert len(read_rows(tmp_path / "sites_results.csv")) == 1
 
     def test_missing_browser_is_a_clear_error(self, tmp_path, site, capsys):
-        code = main([site.url("/ssr/"), "--browser-path", str(tmp_path / "no-browser"), *FAST])
+        code = main([site.url("/ssr/"), *FAST, "--browser-path", str(tmp_path / "no-browser")])
         assert code == 1
         assert "Could not start Chromium" in capsys.readouterr().err
 
