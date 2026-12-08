@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Choosing a front-end framework in 2026</title>
+</head>
+<body>
+  <main>
+    <article>
+      <h1>Choosing a front-end framework in 2026</h1>
+      <p>This article is a plain server-rendered page. It only talks about frameworks; it does not use any of
+        them. Readers often ask whether they should pick React, Vue.js, Angular or Svelte for a new project, and
+        whether a meta-framework such as Next.js, Nuxt, Gatsby or Astro is worth the extra complexity.</p>
+      <p>Older AngularJS tutorials put an ng-app attribute on the html element, and early React versions added
+        data-reactroot to server markup. Today Next.js embeds a __NEXT_DATA__ script and Nuxt sets window.__NUXT__
+        so that the client can hydrate the page.</p>
+      <pre><code>&lt;div id="__next"&gt;&lt;/div&gt;
+&lt;script id="__NEXT_DATA__" type="application/json"&gt;{}&lt;/script&gt;
+&lt;app-root ng-version="17.0.0"&gt;&lt;/app-root&gt;
+&lt;script src="/vendor/react.production.min.js"&gt;&lt;/script&gt;</code></pre>
+      <p>Our advice is simple: measure what your users need. A content site with little interaction is usually
+        best served as static or server-rendered HTML, with a small amount of JavaScript where it adds value.
+        Padding-top, margin-left and other CSS words in prose must not confuse a framework detector either.</p>
+    </article>
+  </main>
+</body>
+</html>

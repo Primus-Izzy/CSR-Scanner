@@ -1,0 +1,6 @@
+# Fixture robots.txt
+User-agent: *
+Disallow: /private/
+
+User-agent: BadBot
+Disallow: /
