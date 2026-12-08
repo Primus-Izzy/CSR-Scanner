@@ -1,414 +1,82 @@
-# CSR Scanner API Documentation
-
-## Core Classes and Methods
-
-### WebsiteRenderer Class
-
-The main class responsible for analyzing websites and detecting rendering types.
-
-#### Constructor
-```python
-WebsiteRenderer(config: dict = None)
-```
-
-**Parameters:**
-- `config` (dict, optional): Configuration dictionary containing browser and detection settings
-
-#### Methods
-
-##### `analyze_url(url: str) -> ProcessingResult`
-
-Analyzes a single URL to determine its rendering type.
-
-**Parameters:**
-- `url` (str): The URL to analyze
-
-**Returns:**
-- `ProcessingResult`: Object containing analysis results
-
-**Example:**
-```python
-from src.website_renderer import WebsiteRenderer
-
-renderer = WebsiteRenderer()
-result = renderer.analyze_url("https://example.com")
-print(f"Rendering type: {result.rendering_type}")
-```
-
-##### `analyze_urls_batch(urls: List[str]) -> List[ProcessingResult]`
-
-Analyzes multiple URLs in batch with parallel processing.
-
-**Parameters:**
-- `urls` (List[str]): List of URLs to analyze
-
-**Returns:**
-- `List[ProcessingResult]`: List of analysis results
-
-### Data Models
-
-#### ProcessingResult
-
-Represents the result of analyzing a single URL.
-
-**Attributes:**
-- `url` (str): Original URL
-- `final_url` (str): Final URL after redirects
-- `rendering_type` (RenderingType): CSR, SSR, or Not Accessible
-- `status` (ProcessingStatus): Success or Failed
-- `processing_time_sec` (float): Time taken to process
-- `timestamp` (datetime): When processing occurred
-- `frameworks` (List[str]): Detected JavaScript frameworks
-- `error_category` (ErrorCategory): Type of error if failed
-- `error_message` (str): Detailed error message
-- `retry_count` (int): Number of retries attempted
-- `http_status_code` (int): HTTP response code
-
-#### RenderingType Enum
-
-- `CLIENT_SIDE_RENDERED`: Website uses client-side rendering
-- `SERVER_SIDE_RENDERED`: Website uses server-side rendering  
-- `NOT_ACCESSIBLE`: Website is not accessible
-
-#### ProcessingStatus Enum
-
-- `SUCCESS`: Processing completed successfully
-- `FAILED`: Processing failed
-
-#### ErrorCategory Enum
-
-- `DNS_ERROR`: DNS resolution failed
-- `CONNECTION_ERROR`: Network connection failed
-- `TIMEOUT_ERROR`: Request timed out
-- `HTTP_ERROR`: HTTP error response
-- `BROWSER_ERROR`: Browser automation error
-- `PARSING_ERROR`: Content parsing error
-- `UNKNOWN_ERROR`: Unknown error occurred
-
-## Configuration Options
-
-### Browser Configuration
+# Python API
 
 ```python
-browser_config = {
-    "headless": True,              # Run browser in headless mode
-    "disable_images": True,        # Disable image loading
-    "disable_css": False,          # Disable CSS loading
-    "user_agent_rotation": True,   # Rotate user agents
-    "window_size": {
-        "width": 1920,
-        "height": 1080
-    }
-}
+from csr_scanner import (
+    Scanner, scan_url, scan_urls,
+    DetectorConfig,            # alias: ScannerConfig
+    ProcessingResult, RenderingType, ProcessingStatus, ErrorCategory,
+    BrowserNotAvailableError,
+)
 ```
 
-### Performance Configuration
+## `scan_url(url, config=None) -> ProcessingResult`
+
+Starts a browser, scans one URL and closes the browser. Use `Scanner` for more than one URL.
+
+## `scan_urls(urls, config=None) -> list[ProcessingResult]`
+
+Scans several URLs with `config.max_workers` threads on one shared browser. Results are in input order. This keeps
+everything in memory; for large lists use `csr_scanner.batch.run_batch`, which writes a CSV file as it goes.
+
+## `Scanner(config=None)`
+
+Thread-safe. Start it with `with Scanner(config) as scanner:` (or `scanner.start()` / `scanner.close()`).
+
+* `scanner.scan(url) -> ProcessingResult` never raises for problems with the site (HTTP errors, timeouts, TLS
+  errors, robots.txt, invalid URLs); they are returned as `status="Failed"` or `"Skipped"` with `error_category`
+  and `error_message`. It raises `BrowserNotAvailableError` if Chromium cannot be started.
+* `scanner.user_agent` is the user agent sent with every request.
+
+## `ProcessingResult`
+
+Fields: `url`, `final_url`, `rendering_type` (a `RenderingType` value such as `"Hybrid"`), `status`,
+`processing_time_sec`, `timestamp`, `frameworks` (list), `error_category`, `error_message`, `retry_count`,
+`http_status_code`, `reasons` (list of strings), `raw_text_length`, `rendered_text_length`, `raw_text_coverage`.
+`result.ok` is true for `status == "Success"`; `result.to_dict()` returns the flat CSV row. The columns are described
+in the README.
+
+## `DetectorConfig`
 
 ```python
-performance_config = {
-    "workers": 10,           # Number of concurrent workers
-    "chunk_size": 50,        # URLs processed per chunk
-    "timeout": 30,           # Request timeout in seconds
-    "browser_timeout": 25,   # Browser timeout in seconds
-    "max_retries": 2,        # Maximum retry attempts
-    "retry_delay": 1.0       # Delay between retries
-}
+config = DetectorConfig()
+config.max_workers = 5                      # used by scan_urls and run_batch
+config.timeouts.http_request = 15           # seconds
+config.timeouts.browser_load = 20
+config.timeouts.javascript_wait = 5         # longest wait for rendering to settle
+config.retry.max_retries = 2                # retries after the first attempt
+config.retry.backoff_base = 1.0             # seconds; doubles with every retry
+config.politeness.delay = 1.0               # seconds between requests to one host
+config.politeness.respect_robots = True
+config.politeness.max_crawl_delay = 30.0    # cap for Crawl-delay in robots.txt
+config.browser.headless = True
+config.browser.disable_images = True        # block images, media and fonts
+config.browser.channel = None               # "chrome", "msedge", ...
+config.browser.executable_path = None
+config.browser.ignore_https_errors = False
 ```
 
-### Detection Configuration
+## Batch processing
 
 ```python
-detection_config = {
-    "wait_time": 5,                        # Wait time for page load
-    "scroll_detection": True,              # Enable scroll-based detection
-    "framework_detection": True,           # Enable framework detection
-    "content_change_detection": True,      # Detect content changes
-    "minimum_content_length": 100          # Minimum content length
-}
+from csr_scanner.batch import read_urls, run_batch
+
+summary = run_batch(read_urls("urls.xlsx"), "results.csv", config)
+print(summary.stats.processed_urls, summary.interrupted)
 ```
 
-## Usage Examples
+`run_batch(urls, output, config, resume=True, retry_failed=False, on_result=None, stop_event=None)` appends one CSV
+row per unique URL as soon as it is done and skips URLs that are already in `output`. Set a `threading.Event` as
+`stop_event` to stop gracefully.
 
-### Basic Usage
+## Lower-level pieces
 
-```python
-from src.website_renderer import WebsiteRenderer
+| Module | Contents |
+| --- | --- |
+| `csr_scanner.detection` | `analyze(raw_html, rendered_page)`: the verdict logic, no network. |
+| `csr_scanner.frameworks` | Framework signatures. |
+| `csr_scanner.fetch` | `Fetcher`: plain HTTP fetching with redirects and decoding. |
+| `csr_scanner.politeness` | `build_user_agent`, `RobotsRules`, `RobotsCache`, `HostThrottle`. |
+| `csr_scanner.browser` | `BrowserService`: shared headless Chromium (Playwright). |
+| `csr_scanner.errors`, `csr_scanner.retry` | Error categories and retry with backoff. |
 
-# Initialize renderer
-renderer = WebsiteRenderer()
-
-# Analyze single URL
-result = renderer.analyze_url("https://example.com")
-print(f"URL: {result.url}")
-print(f"Type: {result.rendering_type}")
-print(f"Frameworks: {result.frameworks}")
-```
-
-### Batch Processing
-
-```python
-from src.website_renderer import WebsiteRenderer
-import pandas as pd
-
-# Load URLs from CSV
-df = pd.read_csv("input.csv")
-urls = df['url'].tolist()
-
-# Configure renderer
-config = {
-    "performance": {
-        "workers": 15,
-        "timeout": 25
-    },
-    "browser": {
-        "headless": True,
-        "disable_images": True
-    }
-}
-
-renderer = WebsiteRenderer(config)
-
-# Process batch
-results = renderer.analyze_urls_batch(urls)
-
-# Convert to DataFrame
-results_df = pd.DataFrame([result.__dict__ for result in results])
-results_df.to_csv("results.csv", index=False)
-```
-
-### Custom Configuration
-
-```python
-from src.website_renderer import WebsiteRenderer
-from src.models import RetryConfig, TimeoutConfig
-
-# Advanced configuration
-config = {
-    "browser": {
-        "headless": False,  # Show browser for debugging
-        "disable_images": False,
-        "user_agent": "Custom User Agent"
-    },
-    "detection": {
-        "wait_time": 10,
-        "framework_detection": True,
-        "scroll_detection": False
-    },
-    "performance": {
-        "workers": 5,
-        "timeout": 60,
-        "max_retries": 1
-    }
-}
-
-renderer = WebsiteRenderer(config)
-result = renderer.analyze_url("https://complex-spa.com")
-```
-
-### Error Handling
-
-```python
-from src.website_renderer import WebsiteRenderer
-from src.models import ProcessingStatus, ErrorCategory
-
-renderer = WebsiteRenderer()
-
-try:
-    result = renderer.analyze_url("https://example.com")
-    
-    if result.status == ProcessingStatus.SUCCESS:
-        print(f"Successfully analyzed: {result.rendering_type}")
-    else:
-        print(f"Analysis failed: {result.error_category}")
-        print(f"Error message: {result.error_message}")
-        
-except Exception as e:
-    print(f"Unexpected error: {e}")
-```
-
-## Framework Detection
-
-The tool can detect the following JavaScript frameworks and libraries:
-
-### Supported Frameworks
-
-- **React**: Detects React applications
-- **Vue.js**: Detects Vue applications  
-- **Angular**: Detects Angular applications
-- **Svelte**: Detects Svelte applications
-- **Next.js**: Detects Next.js applications
-- **Nuxt.js**: Detects Nuxt.js applications
-- **Gatsby**: Detects Gatsby applications
-- **jQuery**: Detects jQuery usage
-- **Backbone.js**: Detects Backbone applications
-- **Ember.js**: Detects Ember applications
-
-### Framework Detection Process
-
-1. **DOM Analysis**: Examines DOM structure and attributes
-2. **Script Analysis**: Analyzes loaded JavaScript files
-3. **Global Object Detection**: Checks for framework-specific global objects
-4. **Meta Tag Analysis**: Examines HTML meta tags for framework indicators
-
-## Performance Monitoring
-
-### Built-in Metrics
-
-The renderer provides several performance metrics:
-
-```python
-# Access processing metrics
-print(f"Processing time: {result.processing_time_sec}s")
-print(f"Retry count: {result.retry_count}")
-print(f"Timestamp: {result.timestamp}")
-```
-
-### Memory Management
-
-```python
-# Configure memory limits
-config = {
-    "performance": {
-        "memory_limit_mb": 4096,
-        "cleanup_interval": 100
-    }
-}
-```
-
-## Error Recovery
-
-### Automatic Retry
-
-The tool automatically retries failed requests with configurable parameters:
-
-```python
-retry_config = {
-    "max_retries": 3,
-    "retry_delay": 2.0,
-    "backoff_factor": 1.5,
-    "retry_on_errors": [
-        "DNS_ERROR",
-        "CONNECTION_ERROR", 
-        "TIMEOUT_ERROR"
-    ]
-}
-```
-
-### Resume Processing
-
-```python
-# Resume from existing results file
-renderer = WebsiteRenderer()
-existing_results = pd.read_csv("partial_results.csv")
-processed_urls = set(existing_results['url'].tolist())
-
-# Filter out already processed URLs
-remaining_urls = [url for url in all_urls if url not in processed_urls]
-new_results = renderer.analyze_urls_batch(remaining_urls)
-```
-
-## Advanced Features
-
-### Proxy Support
-
-```python
-proxy_config = {
-    "proxy": {
-        "http": "http://proxy.example.com:8080",
-        "https": "https://proxy.example.com:8080",
-        "rotation": True
-    }
-}
-```
-
-### Custom User Agents
-
-```python
-user_agent_config = {
-    "browser": {
-        "user_agents": [
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"
-        ],
-        "rotation": True
-    }
-}
-```
-
-### Screenshot Capture
-
-```python
-screenshot_config = {
-    "output": {
-        "capture_screenshots": True,
-        "screenshot_dir": "./screenshots/",
-        "screenshot_format": "png"
-    }
-}
-```
-
-## Integration Examples
-
-### Django Integration
-
-```python
-from django.http import JsonResponse
-from src.website_renderer import WebsiteRenderer
-
-def analyze_website(request):
-    url = request.GET.get('url')
-    
-    renderer = WebsiteRenderer()
-    result = renderer.analyze_url(url)
-    
-    return JsonResponse({
-        'url': result.url,
-        'rendering_type': result.rendering_type.value,
-        'frameworks': result.frameworks,
-        'success': result.status.value == 'SUCCESS'
-    })
-```
-
-### Flask Integration
-
-```python
-from flask import Flask, request, jsonify
-from src.website_renderer import WebsiteRenderer
-
-app = Flask(__name__)
-renderer = WebsiteRenderer()
-
-@app.route('/analyze', methods=['POST'])
-def analyze():
-    data = request.get_json()
-    url = data.get('url')
-    
-    result = renderer.analyze_url(url)
-    
-    return jsonify({
-        'url': result.url,
-        'type': result.rendering_type.value,
-        'frameworks': result.frameworks
-    })
-```
-
-### Celery Integration
-
-```python
-from celery import Celery
-from src.website_renderer import WebsiteRenderer
-
-app = Celery('csr_scanner')
-
-@app.task
-def analyze_url_task(url):
-    renderer = WebsiteRenderer()
-    result = renderer.analyze_url(url)
-    
-    return {
-        'url': result.url,
-        'type': result.rendering_type.value,
-        'frameworks': result.frameworks,
-        'processing_time': result.processing_time_sec
-    }
-```
+These are public in the sense that they are documented and tested, but they may change in minor releases.
