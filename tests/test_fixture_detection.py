@@ -40,7 +40,9 @@ def test_invalid_tls_certificate(make_scanner, tls_site):
     _check(result, TLS_FIXTURE)
 
 
-def test_invalid_tls_certificate_accepted_with_insecure(tls_site):
+def test_invalid_tls_certificate_accepted_with_insecure(browser, tls_site):
+    # `browser` is requested only so the test is skipped, like the others, when Chromium
+    # cannot start; it needs its own browser because ignore_https_errors is per launch.
     from conftest import fast_config
     from csr_scanner import Scanner
 
