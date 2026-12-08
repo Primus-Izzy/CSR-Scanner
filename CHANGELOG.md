@@ -56,7 +56,7 @@ CSR Scanner no longer tries to look like a person or to get past bot protection:
 - The published wheel contained no code: `packages.find` looked in `src/`, which holds modules and no package, so the
   `csr-scanner = run_analysis:main` command could not work. The code is now the `csr_scanner` package.
 - `pyproject.toml` and `setup.py` said MIT while `LICENSE` is GPL-3.0; the package now declares GPL-3.0-only, and
-  `requires-python` matches what is tested (3.9 to 3.13).
+  `requires-python` matches what is tested (3.10 to 3.13; Python 3.9 reached end of life in October 2025).
 - A page that only *mentions* React, Vue, Angular, Next.js or Nuxt in its text was reported as using them
   (`website_renderer.py:336-361` searched the whole lower-cased HTML for patterns).
 - Invalid TLS certificates were ignored by the plain HTTP fetch (`website_renderer.py:786`, `verify=False`) but not by

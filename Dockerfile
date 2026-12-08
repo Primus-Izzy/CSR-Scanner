@@ -12,8 +12,11 @@ WORKDIR /app
 COPY pyproject.toml README.md LICENSE ./
 COPY src ./src
 
-# Chromium and the system libraries it needs, installed by Playwright itself.
-RUN pip install . \
+# Playwright's bundled Node needs libatomic1, which the slim image lacks. Playwright then installs
+# Chromium and the system libraries it needs itself.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends libatomic1 \
+ && pip install . \
  && python -m playwright install --with-deps chromium \
  && rm -rf /var/lib/apt/lists/*
 

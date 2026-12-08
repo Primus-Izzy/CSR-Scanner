@@ -28,7 +28,7 @@ request: the parametrised test in `tests/test_fixture_detection.py` picks it up.
 ## Pull requests
 
 * Keep changes focused, add or update tests, and run `python -m pytest` before you push.
-* Code must work on Python 3.9 to 3.13 (`from __future__ import annotations` is used throughout).
+* Code must work on Python 3.10 to 3.13 (`from __future__ import annotations` is used throughout).
 * Keep the scanner honest and polite: do not add features that hide the scanner's identity or get around bot
   protection, robots.txt or rate limits. Such pull requests will be declined.
 * Document user-visible changes in `CHANGELOG.md` under "Unreleased".

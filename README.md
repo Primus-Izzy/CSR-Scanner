@@ -83,7 +83,7 @@ Scan only sites you are allowed to scan, and keep the delay at a level the site 
 
 ## Install
 
-Python 3.9 or newer.
+Python 3.10 or newer.
 
 ```bash
 pip install csr-scanner
